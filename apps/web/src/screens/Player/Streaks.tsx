@@ -4,10 +4,12 @@ import useSWRImmutable from 'swr/immutable'
 import { api } from '~/api'
 import { GameTooltip } from '~/components/GameTooltip'
 import { Loader } from '~/components/ui/Loader'
+import { Select } from '~/components/ui/Select'
 import { Game } from '~/types'
 import { cn, date, formatNumber, pluralize } from '~/utils'
 import { usePlayerPageContext } from './context'
 import { List } from './Stats'
+import { matchesStreak, type StreakFilter } from './streakFilter'
 
 type StreakGame = Pick<Game, 'id' | 'isWin' | 'endAt' | 'char'>
 type StreakGroups = Array<StreakGame[]>
@@ -15,6 +17,7 @@ type StreakGroups = Array<StreakGame[]>
 export const Streaks = () => {
   const { streaks, player, filterParams } = usePlayerPageContext()
   const [isVisible, setIsVisible] = useState(false)
+  const [filter, setFilter] = useState<StreakFilter>('all')
 
   const {
     data: streakGroups,
@@ -27,6 +30,8 @@ export const Streaks = () => {
         .get<{ streaks: { streaks: StreakGroups } }>(url, { params })
         .then((res) => res.data.streaks.streaks),
   )
+
+  const visibleGroups = streakGroups?.filter((streak) => matchesStreak(streak, filter))
 
   return (
     <section className="space-y-1">
@@ -73,13 +78,27 @@ export const Streaks = () => {
       )}
       {isLoading && <Loader />}
       {error && <div className="text-danger text-sm">Error fetching data</div>}
-      {isVisible && streakGroups && (
+      {isVisible && visibleGroups && (
         <div className="space-y-2">
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            Show
+            <Select
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as StreakFilter)}
+            >
+              <option value="all">All streaks</option>
+              <option value="unique">Unique character combos</option>
+              <option value="distinct">No repeated species or classes</option>
+            </Select>
+          </label>
+          {visibleGroups.length === 0 && (
+            <p className="text-muted-foreground text-sm">No streaks match this filter.</p>
+          )}
           {orderBy(
-            streakGroups,
+            visibleGroups,
             [(streak) => last(streak)?.isWin, (streak) => streak.filter((x) => x.isWin).length],
             ['desc', 'desc'],
-          ).map((streak, index) => {
+          ).map((streak) => {
             const isActive = streak.every((x) => x.isWin)
             const firstGame = first(streak)
             const lastGame = last(streak)
@@ -87,7 +106,7 @@ export const Streaks = () => {
 
             return (
               <div
-                key={index}
+                key={firstGame?.id}
                 className={cn(
                   'border-border rounded-sm border px-2 py-1 text-sm',
                   isActive && 'border-l-success border-l-2',
